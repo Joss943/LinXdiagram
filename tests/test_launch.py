@@ -60,7 +60,9 @@ class SmallScreenTest(unittest.TestCase):
         self.assertLessEqual(w.width(), 1366)
         page = w.ribbon.pages["Accueil"]
         used = sum(g.width() for g in page.groups())
-        self.assertLessEqual(used, page.width())
+        detail = "; ".join(f"{g.title}:{g.width()}/{g.sizeHint().width()}{'(replié)' if g.collapsed else ''}"
+                           for g in page.groups())
+        self.assertLessEqual(used, page.width(), detail)
         w.resize(900, 700)
         self.app.processEvents()
         self.assertTrue(any(g.collapsed for g in page.groups()))     # groupes repliés comme Office

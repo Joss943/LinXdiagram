@@ -539,6 +539,15 @@ class RibbonPage(QWidget):
             if self._used_width(groups) <= avail:
                 break
             g.set_collapsed(True)
+        # Contrôle final sur la géométrie réellement attribuée par la mise en page : si un groupe
+        # déborde encore (arrondis propres à la plateforme), le suivant à droite se replie.
+        if self.isVisible():
+            lay = self.layout()
+            for g in reversed(groups):
+                lay.activate()
+                if max(x.geometry().right() for x in groups) < self.width():
+                    break
+                g.set_collapsed(True)
 
     def resizeEvent(self, e):  # noqa: N802
         super().resizeEvent(e)
