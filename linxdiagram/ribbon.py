@@ -14,6 +14,7 @@ from .style import T
 
 LARGE, SMALL, ICON = range(3)
 LARGE_H = 68
+FIT_MARGIN = 6  # px gardés libres à droite du ruban
 SMALL_H = 22
 
 
@@ -503,32 +504,50 @@ class RibbonPage(QWidget):
         return [lay.itemAt(i).widget() for i in range(lay.count())
                 if isinstance(lay.itemAt(i).widget(), RibbonGroup)]
 
+    @staticmethod
+    def _group_width(g: RibbonGroup) -> int:
+        """Largeur réelle d'un groupe (contenu, titre, lanceur et marges), dans son état actuel."""
+        lay = g.layout()
+        if lay is not None:
+            lay.invalidate()
+            lay.activate()
+        return max(g.sizeHint().width(), g.minimumSizeHint().width())
+
+    def _used_width(self, groups: list[RibbonGroup]) -> int:
+        lay = self.layout()
+        m = lay.contentsMargins()
+        spacing = max(lay.spacing(), 0) * max(len(groups) - 1, 0)
+        return sum(self._group_width(g) for g in groups) + spacing + m.left() + m.right()
+
     def fit(self) -> None:
         groups = self.groups()
         if not groups:
             return
-        avail = self.width()
+        # Les largeurs sont mesurées sur les groupes eux-mêmes après chaque changement, et non
+        # estimées : sous Windows, l'estimation dépassait de quelques pixels la place réelle.
+        avail = self.width() - FIT_MARGIN
         for g in groups:
             g.set_collapsed(False)
             for gal in g.galleries():
                 gal.set_visible_count(gal.max_visible)
-        widths = [g.full_width() for g in groups]
-        total = sum(widths)
         # 1) les galeries rétrécissent (de droite à gauche), 2) puis les groupes se replient.
-        for i in range(len(groups) - 1, -1, -1):
-            for gal in groups[i].galleries():
-                while total > avail and gal.visible > 3:
+        for g in reversed(groups):
+            for gal in g.galleries():
+                while gal.visible > 3 and self._used_width(groups) > avail:
                     gal.set_visible_count(gal.visible - 1)
-                    total -= gal.cell.width()
-                    widths[i] -= gal.cell.width()
-        collapse = [False] * len(groups)
-        for i in range(len(groups) - 1, -1, -1):
-            if total <= avail:
+        for g in reversed(groups):
+            if self._used_width(groups) <= avail:
                 break
-            collapse[i] = True
-            total += groups[i].collapsed_width() - widths[i]
-        for g, c in zip(groups, collapse):
-            g.set_collapsed(c)
+            g.set_collapsed(True)
+        # Contrôle final sur la géométrie réellement attribuée par la mise en page : si un groupe
+        # déborde encore (arrondis propres à la plateforme), le suivant à droite se replie.
+        if self.isVisible():
+            lay = self.layout()
+            for g in reversed(groups):
+                lay.activate()
+                if max(x.geometry().right() for x in groups) < self.width():
+                    break
+                g.set_collapsed(True)
 
     def resizeEvent(self, e):  # noqa: N802
         super().resizeEvent(e)
@@ -555,6 +574,9 @@ class Ribbon(QWidget):
         self.tabbar.setObjectName("RibbonTabBar")
         self.tabbar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.tabbar.setFixedHeight(36)
+        # Les onglets peuvent être rognés sur une fenêtre étroite, comme dans Office : ils
+        # n'imposent pas de largeur minimale à la fenêtre (le ruban replie déjà ses groupes).
+        self.tabbar.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         tl = QHBoxLayout(self.tabbar)
         tl.setContentsMargins(0, 0, 6, 0)
         tl.setSpacing(0)
