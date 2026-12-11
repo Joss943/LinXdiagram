@@ -18,7 +18,7 @@ jobs:
             name: windows-x64
           - os: macos-latest
             name: macos-arm64
-          - os: macos-13
+          - os: macos-15-intel
             name: macos-x64
     runs-on: ${{ matrix.os }}
     steps:
@@ -45,7 +45,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\iscc.exe" "/DAppVersion=${{ steps.v.outputs.version }}" packaging\windows\linxdiagram.iss
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\iscc.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=${{ steps.v.outputs.version }}" packaging\windows\linxdiagram.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Compress-Archive -Path dist\LinXdiagram -DestinationPath "dist\LinXdiagram-${{ steps.v.outputs.version }}-windows-x64-portable.zip"
       - name: Image disque macOS
         if: runner.os == 'macOS'
